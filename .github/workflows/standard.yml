@@ -1,0 +1,39 @@
+name: Publish EasyLauncher Standard
+on:
+  push:
+    branches: [codex/release-standard]
+    paths:
+      - standard-release.txt
+      - .github/workflows/standard.yml
+permissions:
+  contents: write
+concurrency: standard-release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify R2 installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -r version digest extra < standard-release.txt
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$digest" =~ ^[0-9a-f]{64}$ && -z "$extra" ]]
+          file="EasyLauncher-Kaguya-Standard-$version.exe"
+          curl --fail --silent --show-error --proto '=https' --retry 4 --max-time 240 \
+            "https://wg.911488.xyz/$file?sha256=$digest" -o "$file"
+          echo "$digest  $file" | sha256sum --check
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "FILE=$file" >> "$GITHUB_ENV"
+          echo "DIGEST=$digest" >> "$GITHUB_ENV"
+      - name: Publish verified installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '\n\nSHA-256 `%s`\n' "$DIGEST" >> standard-notes.md
+          gh release create "v$VERSION" "$FILE" --target main --latest \
+            --title "EasyLauncher 辉夜标准版 $VERSION" --notes-file standard-notes.md
